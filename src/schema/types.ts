@@ -5,6 +5,29 @@ export interface ChecklistItem {
   checkedDateTime?: string;
 }
 
+export interface RecurrencePattern {
+  type: string;
+  interval?: number;
+  dayOfMonth?: number;
+  daysOfWeek?: string[];
+  firstDayOfWeek?: string;
+  month?: number;
+  index?: string;
+}
+
+export interface RecurrenceRange {
+  type: string;
+  startDate: string;
+  endDate?: string;
+  numberOfOccurrences?: number;
+  recurrenceTimeZone?: string;
+}
+
+export interface PatternedRecurrence {
+  pattern: RecurrencePattern;
+  range: RecurrenceRange;
+}
+
 export interface TodoTask {
   id: string;
   title?: string;
@@ -15,6 +38,7 @@ export interface TodoTask {
   dueDateTime?: string;
   priority?: string;
   completedDateTime?: string;
+  recurrence?: PatternedRecurrence;
   steps?: ChecklistItem[];
 }
 

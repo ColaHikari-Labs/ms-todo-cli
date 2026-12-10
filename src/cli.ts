@@ -2,7 +2,7 @@
 import { Command } from 'commander';
 import { handleAuthLogin, handleAuthStatus, handleAuthLogout, handleAuthPrintAccount } from './auth';
 import { handleListCreate, handleListList } from './commands/list';
-import { handleTaskCreate, handleTaskUpdate, handleTaskComplete, handleTaskList, handleTaskGet, handleTaskSearch } from './commands/task';
+import { handleTaskCreate, handleTaskUpdate, handleTaskComplete, handleTaskList, handleTaskGet, handleTaskSearch, handleTaskMove } from './commands/task';
 import { handleStepList, handleStepCreate, handleStepUpdate, handleStepComplete, handleStepDelete } from './commands/step';
 import { handleAttachmentUpload } from './commands/attachment';
 import { handleGroupCreate, handleGroupList, handleGroupUpdate, handleGroupDelete } from './commands/group';
@@ -65,6 +65,13 @@ taskCmd
   .option('--notes <notes>', 'Task notes')
   .option('--due <date>', 'Due date (ISO 8601)')
   .option('--priority <level>', 'Priority (low|normal|high)')
+  .option('--recurrence <kind>', 'Repeat (daily|weekly|monthly|yearly)')
+  .option('--interval <n>', 'Recurrence interval (e.g. 2 = every 2 weeks)')
+  .option('--days <csv>', 'Weekdays for weekly recurrence (e.g. mon,tue)')
+  .option('--day-of-month <n>', 'Day of month for monthly/yearly recurrence')
+  .option('--recurrence-start <date>', 'Recurrence start date (YYYY-MM-DD)')
+  .option('--recurrence-end <date>', 'Recurrence end date (YYYY-MM-DD)')
+  .option('--recurrence-count <n>', 'Number of occurrences')
   .option('--stdin', 'Read JSON from stdin')
   .action((opts) => handleTaskCreate(opts));
 
@@ -78,6 +85,14 @@ taskCmd
   .option('--due <date>', 'Due date (ISO 8601)')
   .option('--priority <level>', 'Priority (low|normal|high)')
   .option('--completed <bool>', 'Mark complete (true/false)')
+  .option('--recurrence <kind>', 'Set recurrence (daily|weekly|monthly|yearly)')
+  .option('--recurrence-none', 'Clear recurrence')
+  .option('--interval <n>', 'Recurrence interval')
+  .option('--days <days>', 'Days for weekly recurrence (e.g. mon,tue)')
+  .option('--day-of-month <n>', 'Day of month for monthly/yearly recurrence')
+  .option('--recurrence-start <date>', 'Recurrence start date (YYYY-MM-DD)')
+  .option('--recurrence-end <date>', 'Recurrence end date (YYYY-MM-DD)')
+  .option('--recurrence-count <n>', 'Number of occurrences')
   .option('--stdin', 'Read JSON from stdin')
   .action((opts) => handleTaskUpdate(opts));
 
@@ -123,6 +138,14 @@ taskCmd
   .argument('[keyword]', 'Keyword to match in title or notes')
   .option('-q, --query <keyword>', 'Keyword to match in title or notes')
   .action((keyword, opts) => handleTaskSearch(opts.query || keyword));
+
+taskCmd
+  .command('move')
+  .description('Move a task to another list')
+  .requiredOption('--task-id <id>', 'Task ID')
+  .requiredOption('--to-list <name>', 'Destination list name')
+  .option('--list-id <id>', 'Source list ID (skips list scan when provided)')
+  .action((opts) => handleTaskMove(opts.taskId, opts.toList, opts.listId));
 
 // Step commands (task checklist items)
 const stepCmd = program.command('step').description('Task step (checklist item) commands');
@@ -172,6 +195,13 @@ program
   .option('--notes <notes>', 'Task notes')
   .option('--due <date>', 'Due date (ISO 8601)')
   .option('--priority <level>', 'Priority (low|normal|high)')
+  .option('--recurrence <kind>', 'Repeat (daily|weekly|monthly|yearly)')
+  .option('--interval <n>', 'Recurrence interval')
+  .option('--days <csv>', 'Weekdays for weekly recurrence')
+  .option('--day-of-month <n>', 'Day of month for monthly/yearly recurrence')
+  .option('--recurrence-start <date>', 'Recurrence start date (YYYY-MM-DD)')
+  .option('--recurrence-end <date>', 'Recurrence end date (YYYY-MM-DD)')
+  .option('--recurrence-count <n>', 'Number of occurrences')
   .option('--stdin', 'Read JSON from stdin')
   .action((opts) => handleTaskCreate(opts));
 
@@ -185,6 +215,14 @@ program
   .option('--due <date>', 'Due date (ISO 8601)')
   .option('--priority <level>', 'Priority (low|normal|high)')
   .option('--completed <bool>', 'Mark complete (true/false)')
+  .option('--recurrence <kind>', 'Set recurrence (daily|weekly|monthly|yearly)')
+  .option('--recurrence-none', 'Clear recurrence')
+  .option('--interval <n>', 'Recurrence interval')
+  .option('--days <days>', 'Days for weekly recurrence')
+  .option('--day-of-month <n>', 'Day of month for monthly/yearly recurrence')
+  .option('--recurrence-start <date>', 'Recurrence start date (YYYY-MM-DD)')
+  .option('--recurrence-end <date>', 'Recurrence end date (YYYY-MM-DD)')
+  .option('--recurrence-count <n>', 'Number of occurrences')
   .option('--stdin', 'Read JSON from stdin')
   .action((opts) => handleTaskUpdate(opts));
 

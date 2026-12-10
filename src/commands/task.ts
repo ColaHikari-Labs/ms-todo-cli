@@ -3,6 +3,7 @@ import * as graph from '../graph/client';
 import { sanitizeSearchTerm } from '../utils/search';
 import { printSuccess, printError } from '../output';
 import { ErrorCodes, AppError } from '../errors';
+import { buildRecurrence, RecurrenceKind } from '../recurrence';
 
 interface TaskCreateOptions {
   list?: string;
@@ -12,6 +13,13 @@ interface TaskCreateOptions {
   due?: string;
   priority?: string;
   stdin?: boolean;
+  recurrence?: RecurrenceKind;
+  interval?: string;
+  days?: string;
+  dayOfMonth?: string;
+  recurrenceStart?: string;
+  recurrenceEnd?: string;
+  recurrenceCount?: string;
 }
 
 interface TaskUpdateOptions {
@@ -23,6 +31,14 @@ interface TaskUpdateOptions {
   priority?: string;
   completed?: string | boolean;
   stdin?: boolean;
+  recurrence?: RecurrenceKind;
+  recurrenceNone?: boolean;
+  interval?: string;
+  days?: string;
+  dayOfMonth?: string;
+  recurrenceStart?: string;
+  recurrenceEnd?: string;
+  recurrenceCount?: string;
 }
 
 async function readStdin(): Promise<object> {
@@ -48,6 +64,36 @@ function priorityToImportance(priority?: string): string | undefined {
     case 'normal': return 'normal';
     default: return undefined;
   }
+}
+
+function toInt(value: string | undefined, field: string): number | undefined {
+  if (value === undefined) return undefined;
+  const n = Number(value);
+  if (!Number.isInteger(n)) {
+    throw new AppError(ErrorCodes.VALIDATION_ERROR, `${field} must be an integer`);
+  }
+  return n;
+}
+
+function recurrenceBodyFromOptions(opts: {
+  recurrence?: RecurrenceKind;
+  interval?: string;
+  days?: string;
+  dayOfMonth?: string;
+  recurrenceStart?: string;
+  recurrenceEnd?: string;
+  recurrenceCount?: string;
+}): { pattern: unknown; range: unknown } | null {
+  if (!opts.recurrence) return null;
+  return buildRecurrence({
+    kind: opts.recurrence,
+    interval: toInt(opts.interval, 'interval'),
+    days: opts.days ? opts.days.split(',') : undefined,
+    dayOfMonth: toInt(opts.dayOfMonth, 'day-of-month'),
+    startDate: opts.recurrenceStart,
+    endDate: opts.recurrenceEnd,
+    count: toInt(opts.recurrenceCount, 'recurrence-count'),
+  });
 }
 
 export function validateTaskCreate(opts: { title?: string; due?: string }): string | null {
@@ -123,6 +169,10 @@ export async function handleTaskCreate(options: TaskCreateOptions): Promise<void
     if (importance) {
       taskBody['importance'] = importance;
     }
+    const recurrence = recurrenceBodyFromOptions(merged);
+    if (recurrence) {
+      taskBody['recurrence'] = recurrence;
+    }
 
     const task = await graph.createTask(listId, taskBody, listName);
     printSuccess({ task });
@@ -165,10 +215,17 @@ export async function handleTaskUpdate(options: TaskUpdateOptions): Promise<void
       updates['status'] = 'notStarted';
     }
 
+    if (merged.recurrenceNone) {
+      updates['recurrence'] = null;
+    } else if (merged.recurrence) {
+      const recurrence = recurrenceBodyFromOptions(merged);
+      if (recurrence) updates['recurrence'] = recurrence;
+    }
+
     if (Object.keys(updates).length === 0) {
       printError(
         ErrorCodes.VALIDATION_ERROR,
-        'At least one updatable field must be provided: title, notes, due, priority, or completed',
+        'At least one updatable field must be provided: title, notes, due, priority, completed, or recurrence',
       );
       return;
     }
@@ -281,6 +338,43 @@ export async function handleTaskSearch(keyword?: string): Promise<void> {
       return;
     }
     printSuccess({ tasks });
+  } catch (err: unknown) {
+    const e = err as { code?: string; message?: string };
+    printError(e.code || ErrorCodes.GRAPH_ERROR, e.message || 'Unknown error');
+  }
+}
+
+export async function handleTaskMove(taskId: string, toList: string, sourceListId?: string): Promise<void> {
+  try {
+    if (!taskId) {
+      printError(ErrorCodes.VALIDATION_ERROR, 'task-id is required');
+      return;
+    }
+    if (!toList) {
+      printError(ErrorCodes.VALIDATION_ERROR, 'to-list is required');
+      return;
+    }
+
+    const found = await graph.findTaskById(taskId, sourceListId);
+    if (!found) {
+      printError(ErrorCodes.TASK_NOT_FOUND, `Task not found: ${taskId}`);
+      return;
+    }
+
+    const destination = await graph.getListByName(toList);
+    if (!destination) {
+      printError(ErrorCodes.LIST_NOT_FOUND, `List not found: ${toList}`);
+      return;
+    }
+
+    const task = await graph.moveTask(
+      found.listId,
+      taskId,
+      destination.id,
+      found.task.list,
+      destination.displayName,
+    );
+    printSuccess({ task });
   } catch (err: unknown) {
     const e = err as { code?: string; message?: string };
     printError(e.code || ErrorCodes.GRAPH_ERROR, e.message || 'Unknown error');

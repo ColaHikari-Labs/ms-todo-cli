@@ -28,6 +28,13 @@ function createGraphClient(baseURL: string): AxiosInstance {
         const url = normalizeGraphUrl(err.config?.url || '', baseURL);
         throw mapNotFoundError(url);
       }
+      // The To Do API returns 400 "ParentFolderDoesNotContainTaskWithGivenId"
+      // when a task ID is looked up in the wrong list, which is semantically a
+      // "not found" for the task. Map it so cross-list scans can skip and continue.
+      const innerCode = err.response?.data?.error?.innerError?.code;
+      if (innerCode === 'ParentFolderDoesNotContainTaskWithGivenId') {
+        throw new AppError(ErrorCodes.TASK_NOT_FOUND, 'Task not found');
+      }
       throw new AppError(ErrorCodes.GRAPH_ERROR, err.response?.data?.error?.message || err.message);
     }
   );
@@ -71,10 +78,10 @@ type GraphTask = {
   dueDateTime?: { dateTime?: string };
   importance?: string;
   completedDateTime?: { dateTime?: string };
+  recurrence?: import('../schema/types').PatternedRecurrence;
 };
 
 const MAX_CONCURRENT_SEARCH_REQUESTS = 5;
-const ODATA_TERM_PARAMETER = '@term';
 
 function mapTask(item: GraphTask, listName?: string, listId?: string): TodoTask {
   return {
@@ -87,6 +94,7 @@ function mapTask(item: GraphTask, listName?: string, listId?: string): TodoTask 
     dueDateTime: item.dueDateTime?.dateTime,
     priority: item.importance,
     completedDateTime: item.completedDateTime?.dateTime,
+    recurrence: item.recurrence,
   };
 }
 
@@ -279,6 +287,40 @@ export async function updateTask(listId: string, taskId: string, updates: object
 export async function deleteTask(listId: string, taskId: string): Promise<void> {
   const client = createClient();
   await client.delete(`/me/todo/lists/${listId}/tasks/${taskId}`);
+}
+
+/**
+ * Move a task from one list to another. The To Do API has no native move action,
+ * so this recreates the task in the destination list (preserving title, notes,
+ * due date, importance, and recurrence) then deletes the source task.
+ */
+export async function moveTask(
+  sourceListId: string,
+  taskId: string,
+  destinationListId: string,
+  sourceListName?: string,
+  destinationListName?: string,
+): Promise<TodoTask> {
+  const client = createClient();
+  const source = await fetchTaskRaw(client, sourceListId, taskId, sourceListName);
+
+  const taskBody: Record<string, unknown> = { title: source.title ?? '' };
+  if (source.notes) {
+    taskBody['body'] = { content: source.notes, contentType: 'text' };
+  }
+  if (source.dueDateTime) {
+    taskBody['dueDateTime'] = { dateTime: source.dueDateTime, timeZone: 'UTC' };
+  }
+  if (source.priority) {
+    taskBody['importance'] = source.priority;
+  }
+  if (source.recurrence) {
+    taskBody['recurrence'] = source.recurrence;
+  }
+
+  const res = await client.post(`/me/todo/lists/${destinationListId}/tasks`, taskBody);
+  await client.delete(`/me/todo/lists/${sourceListId}/tasks/${taskId}`);
+  return mapTask(res.data, destinationListName, destinationListId);
 }
 
 /**
