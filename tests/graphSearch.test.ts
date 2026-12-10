@@ -28,17 +28,34 @@ beforeEach(() => {
 });
 
 describe('searchTasks', () => {
-  test('normalizes search terms before building filter params', async () => {
+  test('normalizes search terms before filtering client-side', async () => {
     mockGet.mockResolvedValueOnce({ data: { value: [{ id: 'list-1', displayName: 'Inbox' }] } });
-    mockGet.mockResolvedValueOnce({ data: { value: [] } });
+    mockGet.mockResolvedValueOnce({ data: { value: [{ id: 't1', title: 'Foo bar', body: { content: '' } }] } });
 
-    await searchTasks('  FoO!!!   bar  ');
+    const tasks = await searchTasks('  FoO!!!   bar  ');
 
-    const [, requestConfig] = mockGet.mock.calls[1];
-    const params = requestConfig?.params as Record<string, string>;
+    expect(mockGet).toHaveBeenCalledWith('/me/todo/lists');
+    expect(mockGet).toHaveBeenCalledWith('/me/todo/lists/list-1/tasks');
+    expect(tasks).toHaveLength(1);
+    expect(tasks[0].id).toBe('t1');
+    expect(tasks[0].title).toBe('Foo bar');
+  });
 
-    expect(params['@term']).toBe("'foo bar'");
-    expect(params.$filter).toContain('@term');
+  test('matches task notes client-side', async () => {
+    mockGet.mockResolvedValueOnce({ data: { value: [{ id: 'list-1', displayName: 'Inbox' }] } });
+    mockGet.mockResolvedValueOnce({
+      data: {
+        value: [
+          { id: 't1', title: 'Alpha', body: { content: 'buy Milk today' } },
+          { id: 't2', title: 'Beta', body: { content: '' } },
+        ],
+      },
+    });
+
+    const tasks = await searchTasks('milk');
+
+    expect(tasks).toHaveLength(1);
+    expect(tasks[0].id).toBe('t1');
   });
 
   test('handles search terms that normalize to an empty string', async () => {
@@ -53,15 +70,14 @@ describe('searchTasks', () => {
 
   test('preserves and normalizes unicode search terms consistently', async () => {
     mockGet.mockResolvedValueOnce({ data: { value: [{ id: 'list-1', displayName: 'Inbox' }] } });
-    mockGet.mockResolvedValueOnce({ data: { value: [] } });
+    mockGet.mockResolvedValueOnce({
+      data: { value: [{ id: 't1', title: 'Café résumé', body: { content: '' } }] },
+    });
 
-    await searchTasks('  Café   résumé  ');
+    const tasks = await searchTasks('  Café   résumé  ');
 
-    const [, requestConfig] = mockGet.mock.calls[1];
-    const params = requestConfig?.params as Record<string, string>;
-
-    expect(params['@term']).toBe("'café résumé'");
-    expect(params.$filter).toContain('@term');
+    expect(tasks).toHaveLength(1);
+    expect(tasks[0].title).toBe('Café résumé');
   });
 });
 

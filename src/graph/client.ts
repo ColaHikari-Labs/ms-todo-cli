@@ -138,42 +138,6 @@ async function fetchPaged<TInput, TOutput>(
   return results;
 }
 
-function buildTaskSearchFilter(): string {
-  return `contains(tolower(title),${ODATA_TERM_PARAMETER}) or contains(tolower(body/content),${ODATA_TERM_PARAMETER})`;
-}
-
-function buildTaskSearchParams(term: string): Record<string, string> {
-  const escaped = term.replace(/'/g, "''");
-  return {
-    $filter: buildTaskSearchFilter(),
-    $select: 'id,title,status,body,dueDateTime,importance,completedDateTime',
-    [ODATA_TERM_PARAMETER]: `'${escaped}'`,
-  };
-}
-
-async function fetchSearchTasksForList(
-  client: AxiosInstance,
-  list: TodoList,
-  params: Record<string, string>,
-): Promise<TodoTask[]> {
-  const tasks: TodoTask[] = [];
-  let nextUrl: string | undefined = `/me/todo/lists/${list.id}/tasks`;
-  let isFirstRequest = true;
-
-  while (nextUrl) {
-    const res: AxiosResponse<ODataPage<GraphTask>> = await client.get(
-      nextUrl,
-      isFirstRequest ? { params } : undefined,
-    );
-    const items = res.data.value || [];
-    tasks.push(...items.map((item) => mapTask(item as GraphTask, list.displayName, list.id)));
-    nextUrl = res.data['@odata.nextLink'];
-    isFirstRequest = false;
-  }
-
-  return tasks;
-}
-
 interface OutlookTaskGroup {
   id: string;
   name: string;
@@ -253,10 +217,17 @@ export async function searchTasks(keyword: string): Promise<TodoTask[]> {
   }
   const lists = await getLists(client);
   const term = normalized.toLowerCase();
-  const params = buildTaskSearchParams(term);
 
-  const results = await mapConcurrent(lists, MAX_CONCURRENT_SEARCH_REQUESTS, (list) => {
-    return fetchSearchTasksForList(client, list, params);
+  // The To Do API rejects contains()/tolower() in $filter ("Filter not supported"),
+  // so fetch each list's tasks and filter client-side for a case-insensitive
+  // substring match on title or notes.
+  const results = await mapConcurrent(lists, MAX_CONCURRENT_SEARCH_REQUESTS, async (list) => {
+    const tasks = await getTasks(list.id, list.displayName);
+    return tasks.filter((t) => {
+      const title = (t.title ?? '').toLowerCase();
+      const notes = (t.notes ?? '').toLowerCase();
+      return title.includes(term) || notes.includes(term);
+    });
   });
 
   return results.flat();
