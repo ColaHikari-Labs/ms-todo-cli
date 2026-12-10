@@ -14,14 +14,18 @@ A command-line interface for Microsoft To Do, built with TypeScript and Node.js.
 
 ## Installation
 
+This project is not published to npm — the `ms-todo-cli` package on npm belongs to a
+different project. Install from this repository's GitHub Releases instead:
+
 ```bash
-npm install -g ms-todo-cli
+# Download the tarball for your platform from GitHub Releases
+https://github.com/ColaHikari-Labs/ms-todo-cli/releases
 ```
 
 Or clone and build locally:
 
 ```bash
-git clone https://github.com/your-org/ms-todo-cli
+git clone https://github.com/ColaHikari-Labs/ms-todo-cli
 cd ms-todo-cli
 npm install
 npm run build

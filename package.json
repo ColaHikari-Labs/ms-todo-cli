@@ -2,11 +2,20 @@
   "name": "ms-todo-cli",
   "version": "0.1.0",
   "description": "Microsoft To Do CLI",
+  "license": "MIT",
   "main": "dist/cli.js",
   "bin": {
     "ms-todo-cli": "./dist/cli.js"
   },
   "type": "commonjs",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ColaHikari-Labs/ms-todo-cli.git"
+  },
+  "homepage": "https://github.com/ColaHikari-Labs/ms-todo-cli#readme",
+  "bugs": {
+    "url": "https://github.com/ColaHikari-Labs/ms-todo-cli/issues"
+  },
   "scripts": {
     "build": "tsc",
     "start": "node dist/cli.js",
