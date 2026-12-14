@@ -421,3 +421,9 @@ FodyWeavers.xsd
 node_modules/
 dist/
 *.js.map
+
+# macOS
+.DS_Store
+
+# JetBrains IDEs
+.idea/
